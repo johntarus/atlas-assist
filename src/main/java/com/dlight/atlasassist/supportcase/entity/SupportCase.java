@@ -61,4 +61,30 @@ public class SupportCase {
     protected void preUpdate() {
         this.updatedAt = Instant.now();
     }
+
+    public void transitionTo(SupportCaseStatus newStatus) {
+
+        boolean allowed = switch (this.status) {
+            case OPEN ->
+                    newStatus == SupportCaseStatus.IN_PROGRESS;
+
+            case IN_PROGRESS ->
+                    newStatus == SupportCaseStatus.RESOLVED
+                            || newStatus == SupportCaseStatus.CLOSED;
+
+            case RESOLVED ->
+                    newStatus == SupportCaseStatus.CLOSED;
+
+            case CLOSED -> false;
+        };
+
+        if (!allowed) {
+            throw new IllegalStateException(
+                    "Invalid support case transition: "
+                            + status + " -> " + newStatus
+            );
+        }
+
+        this.status = newStatus;
+    }
 }

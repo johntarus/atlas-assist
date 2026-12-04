@@ -25,3 +25,4 @@ server:
 logging:
   level:
     com.dlight.atlasassist: INFO
+    org.hibernate.sql: debug
