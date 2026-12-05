@@ -1,7 +1,9 @@
-package com.dlight.atlasassist.supportcase.entity;
+package com.dlight.atlasassist.supportcase.policy;
 
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
+import org.springframework.stereotype.Component;
 
+@Component
 public class SupportCaseEligibilityPolicy {
 
     public boolean isEligible(

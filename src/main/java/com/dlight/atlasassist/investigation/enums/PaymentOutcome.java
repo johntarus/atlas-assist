@@ -1,3 +1,4 @@
+
 package com.dlight.atlasassist.investigation.enums;
 
 public enum PaymentOutcome {
