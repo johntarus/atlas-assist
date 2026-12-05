@@ -1,6 +1,6 @@
 package com.dlight.atlasassist.account.entity;
 
-import com.dlight.atlasassist.config.security.Tenant;
+import com.dlight.atlasassist.common.Tenant;
 import jakarta.persistence.*;
 import lombok.Getter;
 

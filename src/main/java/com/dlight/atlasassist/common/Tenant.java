@@ -1,4 +1,4 @@
-package com.dlight.atlasassist.config.security;
+package com.dlight.atlasassist.common;
 
 public enum Tenant {
     TENANT_A,

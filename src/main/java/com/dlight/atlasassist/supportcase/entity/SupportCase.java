@@ -1,6 +1,6 @@
 package com.dlight.atlasassist.supportcase.entity;
 
-import com.dlight.atlasassist.config.security.Tenant;
+import com.dlight.atlasassist.common.Tenant;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.supportcase.enums.SupportCaseStatus;
 import jakarta.persistence.*;

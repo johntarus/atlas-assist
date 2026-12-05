@@ -1,7 +1,7 @@
 package com.dlight.atlasassist.account.repository;
 
 import com.dlight.atlasassist.account.entity.Account;
-import com.dlight.atlasassist.config.security.Tenant;
+import com.dlight.atlasassist.common.Tenant;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

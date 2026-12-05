@@ -1,6 +1,6 @@
 package com.dlight.atlasassist.supportcase.repository;
 
-import com.dlight.atlasassist.config.security.Tenant;
+import com.dlight.atlasassist.common.Tenant;
 import com.dlight.atlasassist.supportcase.entity.SupportCase;
 import org.springframework.data.jpa.repository.JpaRepository;
 

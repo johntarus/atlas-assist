@@ -1,7 +1,7 @@
 package com.dlight.atlasassist.investigation.entity;
 
 import com.dlight.atlasassist.account.entity.Account;
-import com.dlight.atlasassist.config.security.Tenant;
+import com.dlight.atlasassist.common.Tenant;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import jakarta.persistence.*;
 import lombok.Getter;
