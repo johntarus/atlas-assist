@@ -8,6 +8,8 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 
+@Entity
+@Table(name = "support_cases")
 public class SupportCase {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

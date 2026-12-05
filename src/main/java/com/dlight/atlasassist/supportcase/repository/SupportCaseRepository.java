@@ -9,5 +9,5 @@ import java.util.UUID;
 
 public interface SupportCaseRepository extends JpaRepository<SupportCase, UUID> {
     Optional<SupportCase> findByIdAndTenant(UUID id, Tenant tenant);
-    Optional<SupportCase> findByTenantAndIdempotencyKey(UUID id, String idempotencyKey);
+    Optional<SupportCase> findByTenantAndIdempotencyKey(Tenant tenant, String idempotencyKey);
 }

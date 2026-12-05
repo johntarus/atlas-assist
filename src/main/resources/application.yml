@@ -4,8 +4,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5432/atlas_assist
-    username: atlas_user
-    password: atlas_password
+    username: postgres
+    password: postgres
 
   jpa:
     hibernate:

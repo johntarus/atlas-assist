@@ -2,8 +2,6 @@ package com.dlight.atlasassist.supportcase.entity;
 
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 
-import static com.dlight.atlasassist.investigation.enums.PaymentOutcome.PROVIDER_UNAVAILABLE;
-
 public class SupportCaseEligibilityPolicy {
 
     public boolean isEligible(
