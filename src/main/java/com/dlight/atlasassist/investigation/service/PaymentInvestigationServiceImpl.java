@@ -52,19 +52,24 @@ public class PaymentInvestigationServiceImpl
         PaymentProviderResult providerResult =
                 paymentProviderClient.investigate(request.paymentReference());
 
+        boolean tokenAvailable = providerResult.paymentToken() != null
+                && !providerResult.paymentToken().isBlank();
+
+        boolean supportCaseEligible = eligibilityPolicy.isEligible(
+                providerResult.outcome(),
+                tokenAvailable
+        );
+
         PaymentInvestigation investigation = new PaymentInvestigation(
                 tenant,
                 account,
                 request.paymentReference(),
-                providerResult.outcome()
+                providerResult.outcome(),
+                supportCaseEligible
         );
 
         PaymentInvestigation saved =
                 investigationRepository.save(investigation);
-
-        boolean tokenAvailable =
-                providerResult.paymentToken() != null
-                        && !providerResult.paymentToken().isBlank();
 
         boolean eligible = eligibilityPolicy.isEligible(
                 providerResult.outcome(),
