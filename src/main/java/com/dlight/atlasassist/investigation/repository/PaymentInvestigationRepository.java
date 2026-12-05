@@ -8,4 +8,6 @@ import java.util.UUID;
 
 public interface PaymentInvestigationRepository extends JpaRepository<PaymentInvestigation, UUID> {
     boolean existsByIdAndTenant(UUID id,Tenant tenant);
+    long countByTenant(Tenant tenant);
+
 }
