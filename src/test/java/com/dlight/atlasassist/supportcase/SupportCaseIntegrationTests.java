@@ -4,9 +4,11 @@ package com.dlight.atlasassist.supportcase;
 import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.account.repository.AccountRepository;
 import com.dlight.atlasassist.common.Tenant;
+import com.dlight.atlasassist.common.events.CaseCreatedEvent;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
+import com.dlight.atlasassist.notification.NotificationService;
 import com.dlight.atlasassist.supportcase.dto.CreateSupportCaseRequest;
 import com.dlight.atlasassist.supportcase.repository.SupportCaseRepository;
 
@@ -22,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -36,6 +39,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -59,6 +64,9 @@ class SupportCaseIntegrationTests {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
     }
+
+    @MockitoBean
+    private NotificationService notificationService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -591,5 +599,101 @@ class SupportCaseIntegrationTests {
         } catch (Exception exception) {
             throw new RuntimeException(exception);
         }
+    }
+
+    @Test
+    void shouldSendNotificationAfterCaseCreation() throws Exception {
+
+        String request = """
+            {
+                "investigationId": "%s",
+                "idempotencyKey": "notification-success-001",
+                "description": "Customer reports payment not reflected"
+            }
+            """.formatted(tenantAEligibleInvestigationId);
+
+        mockMvc.perform(post("/api/support-cases")
+                        .header(
+                                "Authorization",
+                                "Bearer tenant-a-demo-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated());
+
+        verify(notificationService)
+                .sendCaseCreatedNotification(any(CaseCreatedEvent.class));
+
+        assertThat(supportCaseRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldPersistSupportCaseWhenNotificationFails() throws Exception {
+
+        doThrow(new RuntimeException("SMTP server unavailable"))
+                .when(notificationService)
+                .sendCaseCreatedNotification(any(CaseCreatedEvent.class));
+
+        String request = """
+            {
+                "investigationId": "%s",
+                "idempotencyKey": "notification-failure-001",
+                "description": "Customer reports missing payment"
+            }
+            """.formatted(tenantAEligibleInvestigationId);
+
+        mockMvc.perform(post("/api/support-cases")
+                        .header(
+                                "Authorization",
+                                "Bearer tenant-a-demo-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated());
+
+        verify(notificationService)
+                .sendCaseCreatedNotification(any(CaseCreatedEvent.class));
+
+        assertThat(supportCaseRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotSendDuplicateNotificationForIdempotentRetry() throws Exception {
+
+        String request = """
+            {
+                "investigationId": "%s",
+                "idempotencyKey": "notification-idempotency-001",
+                "description": "Customer reports payment not reflected"
+            }
+            """.formatted(tenantAEligibleInvestigationId);
+
+        // First request creates the case.
+        mockMvc.perform(post("/api/support-cases")
+                        .header(
+                                "Authorization",
+                                "Bearer tenant-a-demo-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated());
+
+        // Retry returns the existing case.
+        mockMvc.perform(post("/api/support-cases")
+                        .header(
+                                "Authorization",
+                                "Bearer tenant-a-demo-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isOk());
+
+        // Only one notification should have been sent.
+        verify(notificationService)
+                .sendCaseCreatedNotification(any(CaseCreatedEvent.class));
+
+        verifyNoMoreInteractions(notificationService);
+
+        assertThat(supportCaseRepository.count()).isEqualTo(1);
     }
 }
