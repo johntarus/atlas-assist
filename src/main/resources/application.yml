@@ -1,6 +1,15 @@
-spring:
+atlas:
   application:
     name: atlas-assist
+
+  security:
+    tokens:
+      - token: ${TENANT_A_TOKEN:tenant-a-demo-token}
+        tenant: TENANT_A
+        agent-id: agent-a
+      - token: ${TENANT_B_TOKEN:tenant-b-demo-token}
+        tenant: TENANT_B
+        agent-id: agent-b
 
   datasource:
     url: jdbc:postgresql://localhost:5432/atlas_assist
