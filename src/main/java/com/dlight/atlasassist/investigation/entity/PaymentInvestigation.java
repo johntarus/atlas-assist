@@ -40,16 +40,20 @@ public class PaymentInvestigation {
     @Column(nullable = false, length = 50)
     private PaymentOutcome outcome;
 
+    @Column(name = "support_case_eligible", nullable = false)
+    private boolean supportCaseEligible;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant  createdAt;
 
     protected PaymentInvestigation() {}
 
-    public PaymentInvestigation(Tenant tenant, Account account, String paymentReference, PaymentOutcome outcome) {
+    public PaymentInvestigation(Tenant tenant, Account account, String paymentReference, PaymentOutcome outcome, boolean supportCaseEligible) {
         this.tenant = tenant;
         this.account = account;
         this.paymentReference = paymentReference;
         this.outcome = outcome;
+        this.supportCaseEligible = supportCaseEligible;
         this.createdAt = Instant.now();
     }
 }

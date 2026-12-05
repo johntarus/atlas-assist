@@ -1,25 +1,45 @@
+
 package com.dlight.atlasassist.supportcase.entity;
 
 import com.dlight.atlasassist.common.Tenant;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.supportcase.enums.SupportCaseStatus;
+
 import jakarta.persistence.*;
+import lombok.Getter;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
-@Table(name = "support_cases")
+@Getter
+@Table(
+        name = "support_cases",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uq_case_per_investigation",
+                        columnNames = {"tenant", "investigation_id"}
+                ),
+                @UniqueConstraint(
+                        name = "uq_case_idempotency",
+                        columnNames = {"tenant", "idempotency_key"}
+                )
+        }
+)
 public class SupportCase {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(name = "tenant", nullable = false, length = 50)
     private Tenant tenant;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
+    // Tenant-scoped FK (tenant, investigation_id) is enforced by fk_case_investigation in the DB;
+    // the constructor guarantees tenant == investigation.tenant.
     @JoinColumn(name = "investigation_id", nullable = false)
     private PaymentInvestigation investigation;
 
@@ -39,16 +59,27 @@ public class SupportCase {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(name = "updated_at",  nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected SupportCase() {}
 
-    public SupportCase(Tenant tenant,
-                       PaymentInvestigation investigation,
-                       String idempotencyKey,
-                       String payloadHash,
-                       String description){
+    public SupportCase(
+            Tenant tenant,
+            PaymentInvestigation investigation,
+            String idempotencyKey,
+            String payloadHash,
+            String description
+    ) {
+        Objects.requireNonNull(tenant, "Tenant is required");
+        Objects.requireNonNull(investigation, "Investigation is required");
+
+        if (tenant != investigation.getTenant()) {
+            throw new IllegalArgumentException(
+                    "Support case and investigation must belong to the same tenant"
+            );
+        }
+
         this.tenant = tenant;
         this.investigation = investigation;
         this.idempotencyKey = idempotencyKey;
