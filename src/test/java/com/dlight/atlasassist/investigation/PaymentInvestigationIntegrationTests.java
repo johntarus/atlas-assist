@@ -4,13 +4,12 @@ import com.dlight.atlasassist.AbstractIntegrationTest;
 import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.account.repository.AccountRepository;
 import com.dlight.atlasassist.common.Tenant;
-import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
-
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,19 +27,22 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
     private AccountRepository accountRepository;
 
     @Autowired
-    private PaymentInvestigationRepository investigationRepository;
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @BeforeEach
     void setUp() {
-        // No need to deleteAll() here! @Transactional handles cleanup.
-        // We just seed the accounts for the test.
-        accountRepository.saveAndFlush(
+        // Seed accounts and flush to ensure they are in the DB
+        accountRepository.save(
                 new Account(Tenant.TENANT_A, "ACC-001", "John Doe", "KES")
         );
 
-        accountRepository.saveAndFlush(
+        accountRepository.save(
                 new Account(Tenant.TENANT_B, "ACC-002", "Jane Doe", "KES")
         );
+        entityManager.flush();
     }
 
     private ResultActions investigate(String accountNumber, String paymentReference)
@@ -57,6 +59,16 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
                 .header("Authorization", "Bearer tenant-a-demo-token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody));
+    }
+
+    private int investigationCount(Tenant tenant) {
+        // Flush pending JPA inserts so the raw JDBC count (same test transaction) can see them
+        entityManager.flush();
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_investigations WHERE tenant = ?",
+                Integer.class,
+                tenant.name()
+        );
     }
 
     @Test
@@ -111,48 +123,16 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.outcome").value("PROVIDER_UNAVAILABLE"))
                 .andExpect(jsonPath("$.supportCaseEligible").value(false));
 
-        org.junit.jupiter.api.Assertions.assertEquals(
-                1,
-                investigationRepository.countByTenant(Tenant.TENANT_A)
-        );
+        org.junit.jupiter.api.Assertions.assertEquals(1, investigationCount(Tenant.TENANT_A));
     }
 
     @Test
-    void shouldReturnExistingInvestigationForRepeatedRequests() throws Exception {
-        // First request
-        String firstResponse = investigate("ACC-001", "PAY-APPLIED-TOKEN-001")
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+    void shouldCreateNewInvestigationForRepeatedRequests() throws Exception {
+        investigate("ACC-001", "PAY-APPLIED-TOKEN-001").andExpect(status().isOk());
+        investigate("ACC-001", "PAY-APPLIED-TOKEN-001").andExpect(status().isOk());
 
-        // Second request (Retry)
-        String secondResponse = investigate("ACC-001", "PAY-APPLIED-TOKEN-001")
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        // Assert they are the EXACT SAME record
-        org.junit.jupiter.api.Assertions.assertEquals(firstResponse, secondResponse);
-
-        // Assert only ONE record was saved in the DB
-        org.junit.jupiter.api.Assertions.assertEquals(
-                1,
-                investigationRepository.countByTenant(Tenant.TENANT_A)
-        );
-    }
-
-    @Test
-    void shouldReturnConflictWhenPayloadChangesForSameReference() throws Exception {
-        // First request
-        investigate("ACC-001", "PAY-APPLIED-TOKEN-001")
-                .andExpect(status().isOk());
-
-        // Second request with same reference but DIFFERENT account (ACC-002 belongs to Tenant B,
-        // so let's use a new account for Tenant A to test the conflict)
-        accountRepository.saveAndFlush(
-                new Account(Tenant.TENANT_A, "ACC-003", "Alice Smith", "KES")
-        );
-
-        investigate("ACC-003", "PAY-APPLIED-TOKEN-001")
-                .andExpect(status().isConflict());
+        // Must be 2 because investigations are point-in-time and not cached
+        org.junit.jupiter.api.Assertions.assertEquals(2, investigationCount(Tenant.TENANT_A));
     }
 
     @Test
@@ -160,10 +140,7 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
         investigate("ACC-002", "PAY-APPLIED-TOKEN-001")
                 .andExpect(status().isNotFound());
 
-        org.junit.jupiter.api.Assertions.assertEquals(
-                0,
-                investigationRepository.countByTenant(Tenant.TENANT_A)
-        );
+        org.junit.jupiter.api.Assertions.assertEquals(0, investigationCount(Tenant.TENANT_A));
     }
 
     @Test
@@ -181,10 +158,7 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
         investigate("ACC-001", "PAY-NOT-FOUND-001").andExpect(status().isOk());
         investigate("ACC-001", "PAY-UNAVAILABLE-001").andExpect(status().isServiceUnavailable());
 
-        org.junit.jupiter.api.Assertions.assertEquals(
-                6,
-                investigationRepository.countByTenant(Tenant.TENANT_A)
-        );
+        org.junit.jupiter.api.Assertions.assertEquals(6, investigationCount(Tenant.TENANT_A));
     }
 
     @Test
@@ -201,9 +175,7 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void shouldReturn400WhenPaymentReferenceExceedsMaximumLength() throws Exception {
-        // The DTO limits this to 150, so 151 will trigger a 400 Bad Request
         String longReference = "A".repeat(151);
-
         investigate("ACC-001", longReference)
                 .andExpect(status().isBadRequest());
     }
@@ -213,9 +185,15 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
         investigate("UNKNOWN-001", "PAY-APPLIED-TOKEN-001")
                 .andExpect(status().isNotFound());
 
-        org.junit.jupiter.api.Assertions.assertEquals(
-                0,
-                investigationRepository.countByTenant(Tenant.TENANT_A)
-        );
+        org.junit.jupiter.api.Assertions.assertEquals(0, investigationCount(Tenant.TENANT_A));
+    }
+
+    @Test
+    void shouldNotRevealPaymentBelongingToAnotherAccount() throws Exception {
+        // PAY-APPLIED-TOKEN-002 must belong to ACC-002 in the mock fixtures
+        investigate("ACC-001", "PAY-APPLIED-TOKEN-002")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.paymentToken").doesNotExist());
     }
 }

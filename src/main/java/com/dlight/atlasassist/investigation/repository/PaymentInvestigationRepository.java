@@ -13,32 +13,14 @@ import java.util.UUID;
 
 public interface PaymentInvestigationRepository extends Repository<PaymentInvestigation, UUID> {
 
-    // --- EXPLICITLY DECLARED SAVE METHODS ---
     PaymentInvestigation save(PaymentInvestigation investigation);
-    PaymentInvestigation saveAndFlush(PaymentInvestigation investigation);
+    void deleteAll(); // <--- ADDED FOR TEST CLEANUP
+    long countByTenant(Tenant tenant); // <--- ADDED FOR TEST COUNTS
 
-    // --- EXPLICITLY DECLARED TEST/CLEANUP METHODS ---
-    void deleteAll();
-    long countByTenant(Tenant tenant);
-
-    // --- QUERY METHODS ---
-    Optional<PaymentInvestigation> findByIdAndTenant(
-            UUID id,
-            Tenant tenant
-    );
-
-    Optional<PaymentInvestigation> findByTenantAndPaymentReference(
-            Tenant tenant,
-            String paymentReference
-    );
+    Optional<PaymentInvestigation> findByIdAndTenant(UUID id, Tenant tenant);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            SELECT i FROM PaymentInvestigation i
-            WHERE i.id = :id AND i.tenant = :tenant
-            """)
-    Optional<PaymentInvestigation> findByIdAndTenantForUpdate(
-            @Param("id") UUID id,
-            @Param("tenant") Tenant tenant
-    );
+    // ADDED JOIN FETCH i.account to prevent LazyInitializationException
+    @Query("SELECT i FROM PaymentInvestigation i JOIN FETCH i.account WHERE i.id = :id AND i.tenant = :tenant")
+    Optional<PaymentInvestigation> findByIdAndTenantForUpdate(@Param("id") UUID id, @Param("tenant") Tenant tenant);
 }

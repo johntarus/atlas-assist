@@ -56,6 +56,9 @@ public class SupportCase {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Version
+    private Integer version;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

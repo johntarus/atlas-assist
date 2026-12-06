@@ -12,9 +12,16 @@ import java.util.UUID;
 
 @Entity
 @Getter
-@Table(name = "payment_investigations", uniqueConstraints = {
-        @UniqueConstraint(name = "uq_investigation_tenant_ref", columnNames = {"tenant", "payment_reference"})
-})
+@Table(
+        name = "payment_investigations",
+        uniqueConstraints = {
+                // Restored the (tenant, id) constraint
+                @UniqueConstraint(
+                        name = "uq_investigation_tenant_id",
+                        columnNames = {"tenant", "id"}
+                )
+        }
+)
 public class PaymentInvestigation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -31,9 +38,6 @@ public class PaymentInvestigation {
     @Column(name = "payment_reference", nullable = false, length = 100)
     private String paymentReference;
 
-    @Column(name = "payment_token")
-    private String paymentToken;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private PaymentOutcome outcome;
@@ -42,29 +46,19 @@ public class PaymentInvestigation {
     private boolean supportCaseEligible;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant  createdAt;
+    private Instant createdAt;
 
     protected PaymentInvestigation() {}
 
-    public PaymentInvestigation(
-            Tenant tenant,
-            Account account,
-            String paymentReference,
-            PaymentOutcome outcome,
-            boolean supportCaseEligible,
-            String paymentToken
-    ) {
-        this.tenant = Objects.requireNonNull(tenant, "Tenant is required");
-        this.account = Objects.requireNonNull(account, "Account is required");
-
+    public PaymentInvestigation(Tenant tenant, Account account, String paymentReference, PaymentOutcome outcome, boolean supportCaseEligible) {
+        this.tenant = Objects.requireNonNull(tenant, "Tenant cannot be null");
+        this.account = Objects.requireNonNull(account, "Account cannot be null");
         if (paymentReference == null || paymentReference.isBlank()) {
-            throw new IllegalArgumentException("Payment reference is required");
+            throw new IllegalArgumentException("Payment reference cannot be blank");
         }
-
-        this.paymentReference = paymentReference.trim();
-        this.outcome = Objects.requireNonNull(outcome, "Payment outcome is required");
+        this.paymentReference = paymentReference;
+        this.outcome = Objects.requireNonNull(outcome, "Outcome cannot be null");
         this.supportCaseEligible = supportCaseEligible;
-        this.paymentToken = paymentToken;
         this.createdAt = Instant.now();
     }
 }

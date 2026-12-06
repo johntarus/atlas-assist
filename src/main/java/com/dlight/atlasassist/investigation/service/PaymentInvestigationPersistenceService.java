@@ -30,10 +30,8 @@ public class PaymentInvestigationPersistenceService {
             String accountNumber,
             String paymentReference,
             PaymentOutcome outcome,
-            boolean supportCaseEligible,
-            String paymentToken
+            boolean supportCaseEligible
     ) {
-        // Fetch the account within this transaction to ensure it's managed by Hibernate
         Account account = accountRepository
                 .findByTenantAndAccountNumber(tenant, accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
@@ -43,8 +41,7 @@ public class PaymentInvestigationPersistenceService {
                 account,
                 paymentReference,
                 outcome,
-                supportCaseEligible,
-                paymentToken
+                supportCaseEligible
         );
 
         return investigationRepository.save(investigation);
