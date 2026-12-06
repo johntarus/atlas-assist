@@ -84,7 +84,8 @@ class PaymentInvestigationServiceImplTest {
         assertThat(response.paymentToken()).isEqualTo("MOCK-TOKEN-001");
         assertThat(response.supportCaseEligible()).isFalse();
         assertThat(response.recommendation()).contains("Share the payment token");
-        verify(persistenceService).save(TENANT, ACCOUNT_NUMBER, REFERENCE, PaymentOutcome.APPLIED, false);
+        // The account loaded for the tenant check is reused, not looked up again.
+        verify(persistenceService).save(TENANT, account, REFERENCE, PaymentOutcome.APPLIED, false);
     }
 
     @Test
@@ -171,7 +172,7 @@ class PaymentInvestigationServiceImplTest {
         assertThat(response.supportCaseEligible()).isFalse();
         assertThat(response.recommendation()).contains("Retry");
         verify(persistenceService).save(
-                TENANT, ACCOUNT_NUMBER, REFERENCE, PaymentOutcome.PROVIDER_UNAVAILABLE, false);
+                TENANT, account, REFERENCE, PaymentOutcome.PROVIDER_UNAVAILABLE, false);
     }
 
     @Test
@@ -236,7 +237,7 @@ class PaymentInvestigationServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(persistenceService, never())
-                .save(any(), anyString(), anyString(), any(), anyBoolean());
+                .save(any(), any(), anyString(), any(), anyBoolean());
     }
 
     // ---------------------------------------------------------------
@@ -261,10 +262,10 @@ class PaymentInvestigationServiceImplTest {
     }
 
     private void givenPersistenceSavesInvestigation() {
-        when(persistenceService.save(any(), anyString(), anyString(), any(), anyBoolean()))
+        when(persistenceService.save(any(), any(), anyString(), any(), anyBoolean()))
                 .thenAnswer(invocation -> new PaymentInvestigation(
                         invocation.<Tenant>getArgument(0),
-                        account,
+                        invocation.<Account>getArgument(1),
                         invocation.<String>getArgument(2),
                         invocation.<PaymentOutcome>getArgument(3),
                         invocation.<Boolean>getArgument(4)

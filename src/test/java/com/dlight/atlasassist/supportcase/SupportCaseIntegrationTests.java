@@ -299,7 +299,11 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer tenant-a-demo-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.totalElements").value(2));
+                .andExpect(jsonPath("$.page.size").value(1))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.pageable").doesNotExist());
     }
 
     private UUID createCase(UUID investigationId, String idempotencyKey, String description) throws Exception {
@@ -423,7 +427,7 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/support-cases")
                         .header("Authorization", "Bearer tenant-a-demo-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].description").value("Tenant A case"));
     }
 }

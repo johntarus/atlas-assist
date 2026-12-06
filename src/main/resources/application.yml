@@ -31,6 +31,13 @@ spring:
     # Integration tests override this to load the schema only.
     locations: classpath:db/migration,classpath:db/seed
 
+  docker:
+    compose:
+      start:
+        # When run locally (./mvnw spring-boot:run), start only the database from
+        # compose.yaml, never the app container, which would also bind port 8080.
+        arguments: postgres
+
 server:
   port: 8080
 

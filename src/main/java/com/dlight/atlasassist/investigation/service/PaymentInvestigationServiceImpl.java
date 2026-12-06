@@ -103,7 +103,7 @@ public class PaymentInvestigationServiceImpl
         // This also persists PROVIDER_UNAVAILABLE outcomes.
         PaymentInvestigation saved = persistenceService.save(
                 tenant,
-                accountNumber,
+                account,
                 paymentReference,
                 providerResult.outcome(),
                 supportCaseEligible

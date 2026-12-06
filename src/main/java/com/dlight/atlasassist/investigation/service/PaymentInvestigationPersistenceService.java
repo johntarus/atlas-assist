@@ -2,9 +2,7 @@
 package com.dlight.atlasassist.investigation.service;
 
 import com.dlight.atlasassist.account.entity.Account;
-import com.dlight.atlasassist.account.repository.AccountRepository;
 import com.dlight.atlasassist.common.Tenant;
-import com.dlight.atlasassist.exception.ResourceNotFoundException;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
@@ -14,31 +12,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PaymentInvestigationPersistenceService {
 
-    private final AccountRepository accountRepository;
     private final PaymentInvestigationRepository investigationRepository;
 
     public PaymentInvestigationPersistenceService(
-            AccountRepository accountRepository,
             PaymentInvestigationRepository investigationRepository
     ) {
-        this.accountRepository = accountRepository;
         this.investigationRepository = investigationRepository;
     }
 
+    /**
+     * Saves the investigation for an account the caller has already loaded
+     * for the same tenant, so the account is not looked up a second time.
+     */
     @Transactional
     public PaymentInvestigation save(
             Tenant tenant,
-            String accountNumber,
+            Account account,
             String paymentReference,
             PaymentOutcome outcome,
             boolean supportCaseEligible
     ) {
-        Account account = accountRepository
-                .findByTenantAndAccountNumber(tenant, accountNumber)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Account not found")
-                );
-
         PaymentInvestigation investigation = new PaymentInvestigation(
                 tenant,
                 account,
