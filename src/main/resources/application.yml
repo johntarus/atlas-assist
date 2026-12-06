@@ -44,5 +44,8 @@ server:
   port: 8080
 
 logging:
+  # Adds the request ID (see RequestIdFilter) after the level on every log line.
+  pattern:
+    level: "%5p [%X{requestId:-}]"
   level:
     com.dlight.atlasassist: INFO
