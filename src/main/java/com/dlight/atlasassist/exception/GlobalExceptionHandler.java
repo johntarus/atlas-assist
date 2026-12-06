@@ -2,13 +2,18 @@
 package com.dlight.atlasassist.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -16,6 +21,9 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(
@@ -29,6 +37,16 @@ public class GlobalExceptionHandler {
         body.put("timestamp", Instant.now());
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNoResourceFound(
+            NoResourceFoundException exception) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "The requested endpoint or resource was not found"
+        );
     }
 
     @ExceptionHandler(ConflictException.class)
@@ -55,10 +73,11 @@ public class GlobalExceptionHandler {
                 ));
 
         Map<String, Object> body = new HashMap<>();
+
+        body.put("title", "Bad Request");
         body.put("timestamp", Instant.now());
         body.put("status", HttpStatus.BAD_REQUEST.value());
-        body.put("error", "Bad Request");
-        body.put("message", "Request validation failed");
+        body.put("detail", "Request validation failed");
         body.put("validationErrors", validationErrors);
 
         return ResponseEntity.badRequest().body(body);
@@ -71,6 +90,17 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Request validation failed"
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Invalid value supplied for parameter: "
+                        + exception.getName()
         );
     }
 
@@ -88,9 +118,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(
             DataIntegrityViolationException exception) {
 
+        log.warn("Database integrity constraint violation", exception);
+
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "The request conflicts with an existing resource"
+        );
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(
+            IllegalArgumentException exception) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
         );
     }
 
@@ -98,12 +140,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleUnexpectedException(
             Exception exception) {
 
-        // Log the exception internally, without exposing details to clients.
-        // Add your existing logger here if one is configured.
+        log.error("Unexpected application exception", exception);
 
         return buildResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred"
+        );
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<Map<String, Object>> handleMethodValidation(
+            HandlerMethodValidationException exception) {
+
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Request validation failed"
         );
     }
 
@@ -119,15 +170,5 @@ public class GlobalExceptionHandler {
         body.put("timestamp", Instant.now());
 
         return ResponseEntity.status(status).body(body);
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> handleIllegalArgument(
-            IllegalArgumentException exception) {
-
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                exception.getMessage()
-        );
     }
 }

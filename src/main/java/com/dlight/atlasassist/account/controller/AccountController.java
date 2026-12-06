@@ -6,6 +6,7 @@ import com.dlight.atlasassist.config.security.TenantPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +28,7 @@ public class AccountController {
     @GetMapping("/{accountNumber}")
     public AccountResponse getAccount(
             @PathVariable
+            @Pattern(regexp = "^[A-Za-z0-9-]{3,50}$", message = "invalid account number format")
             @NotBlank
             @Size(max = 100)
             String accountNumber,

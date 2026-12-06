@@ -1,5 +1,6 @@
 package com.dlight.atlasassist.account;
 
+import com.dlight.atlasassist.AbstractIntegrationTest;
 import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.account.repository.AccountRepository;
 import com.dlight.atlasassist.common.Tenant;
@@ -26,21 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Testcontainers
 @Transactional // Rolls back database changes after each test automatically
-class AccountIntegrationTests {
-
-    @Container
-    static final PostgreSQLContainer<?> postgres =
-            new PostgreSQLContainer<>("postgres:17-alpine")
-                    .withDatabaseName("atlas_assist_test")
-                    .withUsername("test")
-                    .withPassword("test");
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
+class AccountIntegrationTests extends AbstractIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;

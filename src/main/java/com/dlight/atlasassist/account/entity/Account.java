@@ -30,7 +30,7 @@ public class Account {
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 50, updatable = false)
     private Tenant tenant;
 
     @Column(name = "account_number", nullable = false, length = 100, updatable = false)
