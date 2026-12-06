@@ -3,7 +3,13 @@ package com.dlight.atlasassist.account.controller;
 import com.dlight.atlasassist.account.dto.AccountResponse;
 import com.dlight.atlasassist.account.service.AccountService;
 import com.dlight.atlasassist.config.security.TenantPrincipal;
+import com.dlight.atlasassist.exception.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -24,9 +30,36 @@ public class AccountController {
         this.accountService = accountService;
     }
 
-    @Operation(summary = "Get account by number", description = "Retrieves an account scoped to the authenticated tenant")
+    @Operation(
+            summary = "Get account by number",
+            description = "Retrieves an account of the authenticated tenant. "
+                    + "Demo accounts: ACC-001 (tenant A), ACC-002 (tenant B)."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Account found",
+                    content = @Content(schema = @Schema(implementation = AccountResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid account number format",
+                    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Missing or invalid bearer token",
+                    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Account not found for the authenticated tenant",
+                    content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+            )
+    })
     @GetMapping("/{accountNumber}")
     public AccountResponse getAccount(
+            @Parameter(description = "Account number, e.g. ACC-001", example = "ACC-001")
             @PathVariable
             @Pattern(regexp = "^[A-Za-z0-9-]{3,50}$", message = "invalid account number format")
             @NotBlank

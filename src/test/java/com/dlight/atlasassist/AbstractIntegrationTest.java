@@ -26,5 +26,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        // Schema only: the tests create their own fixtures, so leave out the demo seed data.
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration");
     }
 }
