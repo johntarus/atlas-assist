@@ -6,6 +6,7 @@ import com.dlight.atlasassist.common.events.CaseCreatedEvent;
 import com.dlight.atlasassist.exception.ConflictException;
 import com.dlight.atlasassist.exception.ResourceNotFoundException;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
+import com.dlight.atlasassist.investigation.enums.CaseType;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
 import com.dlight.atlasassist.supportcase.dto.CreateSupportCaseRequest;
@@ -96,10 +97,36 @@ class SupportCaseServiceImplTest {
         assertThat(body.idempotencyKey()).isEqualTo(KEY);
         assertThat(body.description()).isEqualTo(DESCRIPTION);
         assertThat(body.status()).isEqualTo(SupportCaseStatus.OPEN);
+        assertThat(body.caseType()).isEqualTo(CaseType.REVIEW);
+        assertThat(body.accountNumber()).isEqualTo("ACC-001");
+        assertThat(body.paymentReference()).isEqualTo("PAY-REF-001");
+        assertThat(body.paymentOutcome()).isEqualTo(PaymentOutcome.REVERSED);
 
         SupportCase saved = capturedSavedCase();
         assertThat(saved.getTenant()).isEqualTo(TENANT);
+        assertThat(saved.getCaseType()).isEqualTo(CaseType.REVIEW);
         assertThat(saved.getPayloadHash()).matches("[0-9a-f]{64}");
+    }
+
+    @Test
+    void notFoundPaymentCreatesMissingPaymentCase() {
+        givenInvestigationLocked(investigation(PaymentOutcome.NOT_FOUND, true));
+        givenSaveAssignsId();
+
+        CreateSupportCaseResult result = service.create(request(KEY, DESCRIPTION), TENANT);
+
+        assertThat(result.supportCase().caseType()).isEqualTo(CaseType.MISSING_PAYMENT);
+        assertThat(result.supportCase().paymentOutcome()).isEqualTo(PaymentOutcome.NOT_FOUND);
+    }
+
+    @Test
+    void appliedPaymentWithoutTokenCreatesReviewCase() {
+        givenInvestigationLocked(investigation(PaymentOutcome.APPLIED, true));
+        givenSaveAssignsId();
+
+        CreateSupportCaseResult result = service.create(request(KEY, DESCRIPTION), TENANT);
+
+        assertThat(result.supportCase().caseType()).isEqualTo(CaseType.REVIEW);
     }
 
     @Test

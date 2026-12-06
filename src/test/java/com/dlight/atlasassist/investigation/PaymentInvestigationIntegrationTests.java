@@ -168,6 +168,22 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldReturn400WhenAccountNumberFormatIsInvalid() throws Exception {
+        investigate("ACC@001", "PAY-APPLIED-TOKEN-001")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.accountNumber")
+                        .value("invalid account number format"));
+    }
+
+    @Test
+    void shouldInvestigateLowercaseAccountNumber() throws Exception {
+        investigate("acc-001", "PAY-APPLIED-TOKEN-001")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNumber").value("ACC-001"))
+                .andExpect(jsonPath("$.outcome").value("APPLIED"));
+    }
+
+    @Test
     void shouldReturn400WhenPaymentReferenceIsBlank() throws Exception {
         investigate("ACC-001", " ")
                 .andExpect(status().isBadRequest());

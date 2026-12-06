@@ -3,6 +3,7 @@ package com.dlight.atlasassist.supportcase.entity;
 
 import com.dlight.atlasassist.common.Tenant;
 import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
+import com.dlight.atlasassist.investigation.enums.CaseType;
 import com.dlight.atlasassist.supportcase.enums.SupportCaseStatus;
 
 import jakarta.persistence.*;
@@ -43,6 +44,10 @@ public class SupportCase {
     @JoinColumn(name = "investigation_id", nullable = false, updatable = false)
     private PaymentInvestigation investigation;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "case_type", nullable = false, length = 50, updatable = false)
+    private CaseType caseType;
+
     @Column(name = "idempotency_key", nullable = false, length = 150, updatable = false)
     private String idempotencyKey;
 
@@ -82,6 +87,7 @@ public class SupportCase {
 
         this.tenant = tenant;
         this.investigation = investigation;
+        this.caseType = CaseType.forOutcome(investigation.getOutcome());
         this.idempotencyKey = idempotencyKey;
         this.payloadHash = payloadHash;
         this.description = description;

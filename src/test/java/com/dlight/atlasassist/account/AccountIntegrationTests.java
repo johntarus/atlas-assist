@@ -68,6 +68,19 @@ class AccountIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldFindAccountRegardlessOfCase() throws Exception {
+
+        accountRepository.saveAndFlush(
+                new Account(Tenant.TENANT_A, "ACC-001", "John Doe", "KES")
+        );
+
+        mockMvc.perform(get("/api/accounts/acc-001")
+                        .header("Authorization", "Bearer tenant-a-demo-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNumber").value("ACC-001"));
+    }
+
+    @Test
     void shouldReturn404WhenAccountDoesNotExist() throws Exception {
 
         mockMvc.perform(get("/api/accounts/UNKNOWN-001")

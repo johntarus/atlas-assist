@@ -26,7 +26,10 @@ public class AccountServiceImpl implements AccountService {
     ) {
 
         Account account = accountRepository
-                .findByTenantAndAccountNumber(tenant, accountNumber)
+                .findByTenantAndAccountNumber(
+                        tenant,
+                        Account.normalizeAccountNumber(accountNumber)
+                )
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Account not found"
                 ));

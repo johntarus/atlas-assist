@@ -104,7 +104,11 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer tenant-a-demo-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.caseType").value("REVIEW"))
+                .andExpect(jsonPath("$.accountNumber").value("ACC-A-001"))
+                .andExpect(jsonPath("$.paymentReference").value("PAY-REVERSED-001"))
+                .andExpect(jsonPath("$.paymentOutcome").value("REVERSED"));
 
         assertThat(supportCaseCount()).isEqualTo(1);
     }

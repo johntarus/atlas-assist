@@ -1,6 +1,7 @@
 package com.dlight.atlasassist.account.controller;
 
 import com.dlight.atlasassist.account.dto.AccountResponse;
+import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.account.service.AccountService;
 import com.dlight.atlasassist.config.security.TenantPrincipal;
 import com.dlight.atlasassist.exception.ApiErrorResponse;
@@ -61,7 +62,7 @@ public class AccountController {
     public AccountResponse getAccount(
             @Parameter(description = "Account number, e.g. ACC-001", example = "ACC-001")
             @PathVariable
-            @Pattern(regexp = "^[A-Za-z0-9-]{3,50}$", message = "invalid account number format")
+            @Pattern(regexp = Account.ACCOUNT_NUMBER_REGEX, message = "invalid account number format")
             @NotBlank
             @Size(max = 100)
             String accountNumber,
@@ -69,7 +70,7 @@ public class AccountController {
             @AuthenticationPrincipal TenantPrincipal principal
     ) {
         return accountService.getAccountByAccountNumber(
-                accountNumber.trim(),
+                accountNumber,
                 principal.tenant()
         );
     }

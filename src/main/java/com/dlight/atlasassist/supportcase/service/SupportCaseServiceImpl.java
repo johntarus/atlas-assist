@@ -196,9 +196,15 @@ public class SupportCaseServiceImpl implements SupportCaseService {
     }
 
     private SupportCaseResponse toResponse(SupportCase supportCase) {
+        PaymentInvestigation investigation = supportCase.getInvestigation();
+
         return new SupportCaseResponse(
                 supportCase.getId(),
-                supportCase.getInvestigation().getId(),
+                investigation.getId(),
+                supportCase.getCaseType(),
+                investigation.getAccount().getAccountNumber(),
+                investigation.getPaymentReference(),
+                investigation.getOutcome(),
                 supportCase.getIdempotencyKey(),
                 supportCase.getStatus(),
                 supportCase.getDescription(),

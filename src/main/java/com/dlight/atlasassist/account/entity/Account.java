@@ -25,6 +25,9 @@ import java.util.UUID;
 )
 
 public class Account {
+    /** Accepted account number format, used to validate API input. */
+    public static final String ACCOUNT_NUMBER_REGEX = "^[A-Za-z0-9-]{3,50}$";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -52,9 +55,17 @@ public class Account {
             String currency
     ) {
         this.tenant = Objects.requireNonNull(tenant);
-        this.accountNumber = requireText(accountNumber, "Account number");
+        this.accountNumber = normalizeAccountNumber(requireText(accountNumber, "Account number"));
         this.customerName = requireText(customerName, "Customer name");
         this.currency = validateCurrency(currency);
+    }
+
+    /**
+     * The canonical form of an account number: trimmed and upper-case.
+     * Every lookup and every stored account uses it, so "acc-001" and "ACC-001" match.
+     */
+    public static String normalizeAccountNumber(String accountNumber) {
+        return accountNumber.trim().toUpperCase(Locale.ROOT);
     }
 
     private String requireText(String value, String fieldName) {
