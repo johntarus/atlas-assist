@@ -10,6 +10,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+/**
+ * Starts the application exactly as it runs for real: every Flyway location,
+ * including the demo seed data, against its own empty database. The other
+ * integration tests share {@link AbstractIntegrationTest}'s database and load
+ * the schema only, so this is the test that proves the seed migration runs.
+ */
 @SpringBootTest
 @Testcontainers
 class AtlasAssistApplicationTests {

@@ -15,7 +15,6 @@ import java.util.UUID;
 @Table(
         name = "payment_investigations",
         uniqueConstraints = {
-                // Restored the (tenant, id) constraint
                 @UniqueConstraint(
                         name = "uq_investigation_tenant_id",
                         columnNames = {"tenant", "id"}

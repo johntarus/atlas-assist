@@ -9,13 +9,14 @@ import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
 import com.dlight.atlasassist.notification.NotificationService;
-import com.dlight.atlasassist.supportcase.repository.SupportCaseRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.jdbc.JdbcTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -48,7 +49,7 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
     private PaymentInvestigationRepository investigationRepository;
 
     @Autowired
-    private SupportCaseRepository supportCaseRepository;
+    private JdbcTemplate jdbcTemplate;
 
     private UUID tenantAEligibleInvestigationId;
     private UUID tenantAIneligibleInvestigationId;
@@ -56,10 +57,9 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // Use repository methods explicitly declared for tests
-        supportCaseRepository.deleteAll();
-        investigationRepository.deleteAll();
-        accountRepository.deleteAll();
+        // Children first, to respect the foreign keys.
+        JdbcTestUtils.deleteFromTables(
+                jdbcTemplate, "support_cases", "payment_investigations", "accounts");
 
         Account tenantAAccount = accountRepository.save(
                 new Account(Tenant.TENANT_A, "ACC-A-001", "Customer A", "KES")
@@ -87,7 +87,7 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
     }
 
     private int supportCaseCount() {
-        return (int) supportCaseRepository.count();
+        return JdbcTestUtils.countRowsInTable(jdbcTemplate, "support_cases");
     }
 
     @Test

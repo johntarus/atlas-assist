@@ -14,13 +14,12 @@ import java.util.UUID;
 public interface PaymentInvestigationRepository extends Repository<PaymentInvestigation, UUID> {
 
     PaymentInvestigation save(PaymentInvestigation investigation);
-    void deleteAll(); // <--- ADDED FOR TEST CLEANUP
-    long countByTenant(Tenant tenant); // <--- ADDED FOR TEST COUNTS
 
     Optional<PaymentInvestigation> findByIdAndTenant(UUID id, Tenant tenant);
 
+    // Locks the investigation row so concurrent case creation for it is serialized.
+    // The account is fetched too, as building the case response needs it.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    // ADDED JOIN FETCH i.account to prevent LazyInitializationException
     @Query("SELECT i FROM PaymentInvestigation i JOIN FETCH i.account WHERE i.id = :id AND i.tenant = :tenant")
     Optional<PaymentInvestigation> findByIdAndTenantForUpdate(@Param("id") UUID id, @Param("tenant") Tenant tenant);
 }
