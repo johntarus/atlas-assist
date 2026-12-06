@@ -18,6 +18,8 @@ spring:
     password: postgres
 
   jpa:
+    # No lazy loading during view rendering: every response is built inside a service transaction.
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
@@ -44,4 +46,3 @@ server:
 logging:
   level:
     com.dlight.atlasassist: INFO
-    org.hibernate.sql: debug
