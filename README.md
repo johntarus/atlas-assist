@@ -13,7 +13,7 @@ Atlas Assist provides a backend service that enables support agents to:
 - Retrieve customer account information.
 - Investigate payment transactions through a deterministic mock payment provider.
 - Determine whether a payment issue requires a support case.
-- Create and manage support cases.
+- Create support cases.
 - Retrieve individual support cases and browse paginated case records.
 - Receive notifications when support cases are successfully created.
 
@@ -26,7 +26,7 @@ It also supports idempotent support-case creation to prevent duplicate cases whe
 | Technology | Purpose |
 |---|---|
 | Java 21 | Programming language |
-| Spring Boot 3.x | Application framework |
+| Spring Boot 3.5 | Application framework |
 | Spring Web | REST API development |
 | Spring Security | Bearer-token authentication |
 | Spring Data JPA | Database persistence |
@@ -51,7 +51,8 @@ com.dlight.atlasassist
 │
 ├── config/
 │   ├── security/
-│   └── OpenApiConfig.java
+│   ├── OpenApiConfig.java
+│   └── RequestIdFilter.java
 │
 ├── account/
 │   ├── controller/
@@ -71,6 +72,7 @@ com.dlight.atlasassist
 ├── supportcase/
 │   ├── controller/
 │   ├── service/
+│   ├── policy/
 │   ├── repository/
 │   ├── entity/
 │   ├── dto/
@@ -84,6 +86,8 @@ com.dlight.atlasassist
 │   └── events/
 │
 ├── exception/
+│   ├── GlobalExceptionHandler.java
+│   └── ApiErrorResponse.java
 │
 └── AtlasAssistApplication.java
 ```
@@ -322,6 +326,21 @@ curl -X POST http://localhost:8080/api/payment-investigations \
   }'
 ```
 
+Response (`200 OK`):
+
+```json
+{
+  "id": "7105160c-a6f9-45ec-97f0-0e594b86b088",
+  "accountNumber": "ACC-001",
+  "paymentReference": "PAY-APPLIED-TOKEN-001",
+  "outcome": "APPLIED",
+  "paymentToken": "MOCK-TOKEN-001",
+  "supportCaseEligible": false,
+  "recommendation": "Payment was successfully applied. Share the payment token with the customer.",
+  "createdAt": "2026-12-06T21:18:36.912Z"
+}
+```
+
 Every investigation request is persisted as a new investigation record.
 
 The response includes the investigation outcome, recommendation, support-case eligibility, and payment token where applicable.
@@ -358,6 +377,26 @@ curl -X POST http://localhost:8080/api/support-cases \
     "description": "Customer reports that the payment has not been reflected in their account."
   }'
 ```
+
+Response (`201 Created`), here for an investigation of `PAY-REVERSED-001`:
+
+```json
+{
+  "id": "cfb5256a-a2a7-46d0-8a5a-f7bf01e96c4f",
+  "investigationId": "0416e943-02f4-4180-8b5f-74589270f720",
+  "caseType": "REVIEW",
+  "accountNumber": "ACC-001",
+  "paymentReference": "PAY-REVERSED-001",
+  "paymentOutcome": "REVERSED",
+  "idempotencyKey": "customer-payment-issue-001",
+  "status": "OPEN",
+  "description": "Customer reports that the payment has not been reflected in their account.",
+  "createdAt": "2026-12-06T21:18:37.138Z",
+  "updatedAt": "2026-12-06T21:18:37.138Z"
+}
+```
+
+`caseType` is `REVIEW` for an applied payment without a token or a reversed payment, and `MISSING_PAYMENT` for a payment the provider has no record of.
 
 A successful first-time creation returns:
 
@@ -512,6 +551,7 @@ The application calculates a SHA-256 hash of the canonical request payload to de
 
 - Same tenant, same key, same payload: return the existing support case.
 - Same tenant, same key, different payload: return `409 Conflict`.
+- Same tenant, different key, investigation that already has a case: return `409 Conflict` (one case per investigation).
 - Different tenants: idempotency keys are isolated from one another.
 
 Database uniqueness constraints and investigation locking help prevent duplicate support cases during concurrent requests.
@@ -536,7 +576,7 @@ The mock notification implementation can simulate a notification failure when th
 
 This implementation demonstrates failure isolation without requiring an external SMTP server or paid notification provider.
 
-**Design consideration:** Notifications are sent synchronously, right after the case transaction commits. A notification failure is caught and logged, so it can never roll back or block case creation. Two limits remain: a slow notification provider would delay the `201` response, and a crash between commit and sending would lose the notification. The production fix is a transactional outbox: the notification is saved in an outbox table in the same transaction as the case, and a scheduled worker sends it and retries on failure. That needs no message broker, only the existing PostgreSQL database. I chose not to send notifications asynchronously on a background thread pool, because that only hides the latency: notifications waiting in memory would still be lost on a restart.
+**Design consideration:** Notifications are sent synchronously, right after the case transaction commits. A notification failure is caught and logged, so it can never roll back or prevent case creation. Two limits remain: a slow notification provider would delay the `201` response, and a crash between commit and sending would lose the notification. The production fix is a transactional outbox: the notification is saved in an outbox table in the same transaction as the case, and a scheduled worker sends it and retries on failure. That needs no message broker, only the existing PostgreSQL database. I chose not to send notifications asynchronously on a background thread pool, because that removes the delay from the response but does not make delivery durable: notifications waiting in memory would still be lost on a restart.
 
 ## 11. Database Design
 
@@ -593,7 +633,7 @@ Run the complete test suite:
 ./mvnw clean test
 ```
 
-Run only the unit tests (no Docker needed, under a second):
+Run only the unit tests (no Docker needed):
 
 ```bash
 ./mvnw test -Dtest='*Test,SupportCaseEligibilityPolicyTests'
@@ -610,6 +650,7 @@ Run only the unit tests (no Docker needed, under a second):
 | `MockPaymentProviderClientTest` | Every fixture, payments of another account reported as `NOT_FOUND`, simulated outage, determinism |
 | `AccountServiceImplTest`, `CaseNotificationListenerTest`, `MockNotificationServiceTest` | Account lookup, notification failures swallowed and logged, simulated notification failure |
 | `GlobalExceptionHandlerTest` | Internal exception and database messages never reach the client; 500 and 409 bodies are generic |
+| `RequestIdFilterTest` | A request ID is generated or reused, returned in `X-Request-Id`, and unsafe caller-supplied IDs are replaced |
 
 ### Integration tests (Spring Boot + Testcontainers PostgreSQL)
 
@@ -678,9 +719,9 @@ Send your own `X-Request-Id` (letters, digits and hyphens, up to 64 characters) 
 
 6. **Tenant isolation:** Tenant identity is derived from authentication rather than supplied by the client. Repository queries and database constraints enforce tenant ownership.
 
-7. **Notification reliability:** Notifications are sent synchronously after the transaction commits, so a failure never rolls back a case, but a slow provider delays the response and a crash after commit loses the notification. A transactional outbox (an outbox table in PostgreSQL plus a retrying worker, no message broker) is the next step for guaranteed delivery; an async thread pool was rejected because it hides latency without making delivery durable.
+7. **Notification reliability:** Notifications are sent synchronously after the transaction commits, so a failure never rolls back a case, but a slow provider delays the response and a crash after commit loses the notification. A transactional outbox (an outbox table in PostgreSQL plus a retrying worker, no message broker) is the next step for guaranteed delivery; an async thread pool was rejected because it removes the delay from the response without making delivery durable.
 
-8. **Deployment architecture:** The application is implemented as a modular monolith deployed as one Spring Boot service to keep the solution straightforward and maintainable.
+8. **Deployment architecture:** Implemented as a single Spring Boot microservice with feature-based packages, as the brief requests. The domain is small enough that splitting it into several services would add network calls without benefit.
 
 ## 15. API Documentation
 
@@ -698,7 +739,7 @@ http://localhost:8080/v3/api-docs
 
 Use the Swagger **Authorize** button to provide one of the demo bearer tokens and execute authenticated API requests.
 
-Every endpoint documents its success and error responses (400, 401, 404, 409, 503), with a shared `ApiError` schema for error bodies.
+Every endpoint documents its success and error responses (400, 401, 404, 409, 503), with a shared `ApiError` schema for error bodies (the `ApiErrorResponse` class).
 
 ## 16. Use of AI Tools
 
@@ -711,7 +752,7 @@ As the brief permits, I used AI tools to speed up development. I set the design,
 - **Tests as the gate:** every change ran against the full suite (unit tests, plus integration tests on real PostgreSQL via Testcontainers) before commit.
 - **Reproduce before fixing:** when review flagged that the mock provider could return another account's payment token, I first wrote a failing test (`shouldNotRevealPaymentBelongingToAnotherAccount`), then fixed the code.
 - **Manual checks:** endpoints exercised through Swagger UI.
-- **Rejected suggestions:** for example, I reverted an AI-suggested change that made investigations idempotent, because it would have cached "pending" and "provider unavailable" results and broken the brief's wait-and-retry rules.
+- **Rejected suggestions:** for example, I reverted an AI-suggested change that made investigations idempotent, because it would have cached "pending" and "provider unavailable" results and broken the brief's wait-and-retry rules. I also reverted a suggested move to asynchronous notifications: an in-memory thread pool removes the delay from the response without making delivery durable, so I kept notifications synchronous and documented a transactional outbox as the real fix (see section 10).
 
 **Design decisions that are mine**
 - Tenant isolation: tenant only from the bearer token, composite `(tenant, id)` foreign keys, 404 rather than 403 for other tenants' data.
@@ -720,11 +761,57 @@ As the brief permits, I used AI tools to speed up development. I set the design,
 
 ## 17. Bonus: AI Voice Payment Investigation
 
-The optional Asterisk and AI voice bonus was not implemented. The focus was on correctness of the core service, as the assignment recommends.
+The optional Asterisk and AI voice bonus was not implemented. The focus was on correctness of the core service, as the assignment recommends. This section describes how I would build it.
+
+### Architecture
+
+```text
+Zoiper ──SIP/RTP──> Asterisk (Docker) ──AudioSocket──> Voice bridge service ──> AI voice API
+                                                              │                 (speech in, speech out,
+                                                              │                  tool calls)
+                                                              └──REST──> Atlas Assist API
+                                                                         (tenant token from env)
+```
+
+- **Asterisk** runs in Docker with one SIP account for Zoiper and one dialplan extension (for example `7000`). The extension passes the call's audio to the voice bridge over AudioSocket.
+- **The voice bridge** is a small separate service. AudioSocket delivers the call as 8 kHz 16-bit linear PCM (Asterisk has already decoded Zoiper's codec); the bridge resamples it to the format the AI voice API expects, streams speech in both directions, and carries out the AI's tool calls.
+- **The AI voice API** is any speech-to-speech model with tool calling. Its API key comes from an environment variable.
+- **The AI never talks to the database.** It can only call two tools, which the bridge maps to the existing REST API:
+  - `investigate_payment(accountNumber, paymentReference)` → `POST /api/payment-investigations`
+  - `create_support_case()` → `POST /api/support-cases`
+- **The bridge, not the model, holds the call's state.** It remembers the last investigation and its eligibility. `create_support_case` takes no arguments: the bridge supplies the investigation ID, so the model cannot pass a wrong or invented one. The bridge refuses the call unless that investigation was eligible and the caller has confirmed. The bridge also builds the description from a fixed template (`Voice call <callId>: <outcome> for <paymentReference>`), so a repeated request sends an identical payload and returns the same case. If the model wrote the description, a retry worded differently would change the payload hash and get `409 Conflict`.
+
+### Call flow
+
+1. The assistant asks for the account number, then the payment reference, and reads each one back for the caller to confirm.
+2. The bridge calls the investigation endpoint and gives the model the API's `outcome` and `recommendation` to explain. The model is instructed to explain only that result, never its own interpretation.
+3. If the investigation is eligible for a case, the assistant offers to create one and waits for an explicit "yes" before calling the case endpoint. It then reads out the case reference.
+
+### Reusing the service's rules
+
+| Requirement | How it is met |
+|---|---|
+| Tenant isolation | The call is bound to a tenant configured on the server: the bridge uses a bearer token from an environment variable (for example `VOICE_TENANT_TOKEN`). Spoken details are never treated as authentication, so a caller can only reach that tenant's accounts. |
+| Validation | Unchanged: the API validates the account number and reference, and the assistant re-asks on a 400. |
+| Idempotency | The idempotency key combines the Asterisk call ID and the investigation ID (`voice-<callId>-<investigationId>`). A repeated "yes" or a retried request for the same payment returns the same case, while a caller who investigates two payments in one call can still open a case for each. |
+| Provider failures | A `503` / `PROVIDER_UNAVAILABLE` result is spoken as "the payment system is unavailable, please try again later", never as a missing payment. The model's instructions forbid stating any payment result that did not come from the API, but a prompt only reduces that risk, it cannot guarantee it. The guarantees come from the bridge: it acts only on API results, and only the API's outcome decides whether a case can be offered. For a stricter version, the bridge can drive the call as a fixed sequence of steps and give the model the exact sentence to speak for each outcome. |
+| Unclear speech | Values are read back for confirmation. After two failed attempts, the assistant switches to a fallback: for the account number, the caller types its digits on the phone keypad (DTMF) and the bridge adds the fixed `ACC-` prefix; for a payment reference, which contains letters, the caller spells it character by character. If that also fails, the assistant ends the call politely rather than guessing. |
+| Safe logging | The bridge logs only the call ID, the tool called and the API status. It does not log transcripts, audio, account numbers or payment tokens. |
+
+### Deliverables and estimate
+
+- `asterisk/` folder with the SIP account and dialplan configuration, plus a `compose.yaml` service for Asterisk and the voice bridge.
+- Setup instructions for macOS: Zoiper account settings, and the audio port range to open in Docker.
+- Tests for the bridge logic (tool calls, confirmation and failure handling) against a mocked API.
+- A short demo recording.
+
+Estimated effort: 3 to 5 days. The main risk is audio between Zoiper and Asterisk on Docker Desktop for macOS (NAT and the audio port range), so I would get a plain echo-test call working before adding any AI.
 
 ---
 
 ## Author
+
+John Tarus · [github.com/johntarus](https://github.com/johntarus)
 
 Developed as part of the d.light Ltd Back-End Engineer technical assessment.
 
