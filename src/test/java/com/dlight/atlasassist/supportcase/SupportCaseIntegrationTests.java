@@ -20,11 +20,16 @@ import org.springframework.test.jdbc.JdbcTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class SupportCaseIntegrationTests extends AbstractIntegrationTest {
+
+    // Below the default connection pool size (10), so no request waits on a connection.
+    private static final int CONCURRENT_REQUESTS = 8;
 
     @MockitoBean
     private NotificationService notificationService;
@@ -335,35 +343,106 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
                 }
                 """.formatted(tenantAEligibleInvestigationId);
 
-        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<MvcResult> results = sendConcurrently(Collections.nCopies(CONCURRENT_REQUESTS, request));
+
+        // Exactly one request creates the case; every retry gets that same case back.
+        assertThat(results).extracting(result -> result.getResponse().getStatus())
+                .containsOnly(200, 201)
+                .containsOnlyOnce(201);
+        assertThat(results).extracting(result -> caseId(result)).containsOnly(caseId(results.get(0)));
+        assertThat(supportCaseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCreateOnlyOneCaseForConcurrentRequestsWithDifferentKeys() throws Exception {
+        List<String> requests = IntStream.range(0, CONCURRENT_REQUESTS)
+                .mapToObj(i -> """
+                        {
+                            "investigationId": "%s",
+                            "idempotencyKey": "concurrent-key-%d",
+                            "description": "Concurrent payment investigation"
+                        }
+                        """.formatted(tenantAEligibleInvestigationId, i))
+                .toList();
+
+        List<MvcResult> results = sendConcurrently(requests);
+
+        // One case per investigation: one request wins, the rest are conflicts.
+        assertThat(results).extracting(result -> result.getResponse().getStatus())
+                .containsOnly(201, 409)
+                .containsOnlyOnce(201);
+        assertThat(supportCaseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldIsolateIdempotencyKeysBetweenTenants() throws Exception {
+        String sharedKey = "shared-key-001";
+
+        String tenantARequest = """
+                {"investigationId": "%s", "idempotencyKey": "%s", "description": "Same key"}
+                """.formatted(tenantAEligibleInvestigationId, sharedKey);
+        String tenantBRequest = """
+                {"investigationId": "%s", "idempotencyKey": "%s", "description": "Same key"}
+                """.formatted(tenantBEligibleInvestigationId, sharedKey);
+
+        MvcResult tenantAResult = performCreateRequest("Bearer tenant-a-demo-token", tenantARequest);
+        MvcResult tenantBResult = performCreateRequest("Bearer tenant-b-demo-token", tenantBRequest);
+
+        // The same key in another tenant is a new request, not a retry or a conflict.
+        assertThat(tenantAResult.getResponse().getStatus()).isEqualTo(201);
+        assertThat(tenantBResult.getResponse().getStatus()).isEqualTo(201);
+        assertThat(caseId(tenantAResult)).isNotEqualTo(caseId(tenantBResult));
+        assertThat(supportCaseCount()).isEqualTo(2);
+    }
+
+    /**
+     * Sends all requests at the same moment: each worker thread waits at a start
+     * gate until every thread is ready, so the requests genuinely race.
+     */
+    private List<MvcResult> sendConcurrently(List<String> requests) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(requests.size());
+        CountDownLatch ready = new CountDownLatch(requests.size());
+        CountDownLatch start = new CountDownLatch(1);
 
         try {
-            CompletableFuture<MvcResult> firstRequest = CompletableFuture.supplyAsync(() -> performCreateRequest(request), executor);
-            CompletableFuture<MvcResult> secondRequest = CompletableFuture.supplyAsync(() -> performCreateRequest(request), executor);
+            List<Future<MvcResult>> futures = new ArrayList<>();
+            for (String request : requests) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return performCreateRequest(request);
+                }));
+            }
 
-            MvcResult firstResult = firstRequest.get(15, TimeUnit.SECONDS);
-            MvcResult secondResult = secondRequest.get(15, TimeUnit.SECONDS);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
 
-            int firstStatus = firstResult.getResponse().getStatus();
-            int secondStatus = secondResult.getResponse().getStatus();
-
-            assertThat(firstStatus).isIn(200, 201);
-            assertThat(secondStatus).isIn(200, 201);
-
-            UUID firstCaseId = UUID.fromString(JsonPath.read(firstResult.getResponse().getContentAsString(), "$.id"));
-            UUID secondCaseId = UUID.fromString(JsonPath.read(secondResult.getResponse().getContentAsString(), "$.id"));
-
-            assertThat(firstCaseId).isEqualTo(secondCaseId);
-            assertThat(supportCaseCount()).isEqualTo(1);
+            List<MvcResult> results = new ArrayList<>();
+            for (Future<MvcResult> future : futures) {
+                results.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return results;
         } finally {
             executor.shutdownNow();
         }
     }
 
+    private static UUID caseId(MvcResult result) {
+        try {
+            return UUID.fromString(JsonPath.read(result.getResponse().getContentAsString(), "$.id"));
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
     private MvcResult performCreateRequest(String request) {
+        return performCreateRequest("Bearer tenant-a-demo-token", request);
+    }
+
+    private MvcResult performCreateRequest(String token, String request) {
         try {
             return mockMvc.perform(post("/api/support-cases")
-                            .header("Authorization", "Bearer tenant-a-demo-token")
+                            .header("Authorization", token)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(request))
                     .andReturn();

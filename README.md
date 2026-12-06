@@ -615,8 +615,8 @@ Run only the unit tests (no Docker needed, under a second):
 
 | Test class | What it covers |
 |---|---|
-| `PaymentInvestigationIntegrationTests` | All payment outcomes over HTTP, 503 for provider outage, persistence of every investigation, cross-tenant and cross-account access, validation |
-| `SupportCaseIntegrationTests` | Case creation, idempotency, payload conflicts, concurrent identical requests, pagination, tenant isolation, case persisted when notification fails |
+| `PaymentInvestigationIntegrationTests` | All payment outcomes over HTTP for both tenants, 503 for provider outage, persistence of every investigation, cross-tenant and cross-account access, validation. Not `@Transactional`, so every request commits as in production |
+| `SupportCaseIntegrationTests` | Case creation, idempotency, payload conflicts, idempotency keys isolated per tenant, pagination, tenant isolation, case persisted when notification fails. Concurrency: 8 identical requests released together create one case, and 8 requests with different keys for one investigation give one 201 and seven 409s |
 | `AccountIntegrationTests`, `SecurityIntegrationTests` | Tenant-scoped account access, 401 handling, request validation, public Swagger docs |
 | `ErrorHandlingIntegrationTests` | 405, 415, malformed and missing bodies, per-field and per-parameter validation errors, paging limits, 401 and 403 bodies |
 

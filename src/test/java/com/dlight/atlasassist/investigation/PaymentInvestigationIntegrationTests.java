@@ -4,20 +4,23 @@ import com.dlight.atlasassist.AbstractIntegrationTest;
 import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.account.repository.AccountRepository;
 import com.dlight.atlasassist.common.Tenant;
-import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.jdbc.JdbcTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@Transactional // Rolls back DB after each test automatically
+/**
+ * Not @Transactional: each request runs and commits in its own transaction,
+ * exactly as in production, and the tables are cleaned around every test.
+ */
 class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
 
     @Autowired
@@ -29,12 +32,13 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Autowired
-    private EntityManager entityManager;
+    private static final String TENANT_A_TOKEN = "Bearer tenant-a-demo-token";
+    private static final String TENANT_B_TOKEN = "Bearer tenant-b-demo-token";
 
     @BeforeEach
     void setUp() {
-        // Seed accounts and flush to ensure they are in the DB
+        cleanTables();
+
         accountRepository.save(
                 new Account(Tenant.TENANT_A, "ACC-001", "John Doe", "KES")
         );
@@ -42,10 +46,25 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
         accountRepository.save(
                 new Account(Tenant.TENANT_B, "ACC-002", "Jane Doe", "KES")
         );
-        entityManager.flush();
+    }
+
+    // Committed rows would otherwise leak into other test classes that share the database.
+    @AfterEach
+    void tearDown() {
+        cleanTables();
+    }
+
+    private void cleanTables() {
+        JdbcTestUtils.deleteFromTables(
+                jdbcTemplate, "support_cases", "payment_investigations", "accounts");
     }
 
     private ResultActions investigate(String accountNumber, String paymentReference)
+            throws Exception {
+        return investigate(TENANT_A_TOKEN, accountNumber, paymentReference);
+    }
+
+    private ResultActions investigate(String token, String accountNumber, String paymentReference)
             throws Exception {
 
         String requestBody = """
@@ -56,19 +75,34 @@ class PaymentInvestigationIntegrationTests extends AbstractIntegrationTest {
                 """.formatted(accountNumber, paymentReference);
 
         return mockMvc.perform(post("/api/payment-investigations")
-                .header("Authorization", "Bearer tenant-a-demo-token")
+                .header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody));
     }
 
     private int investigationCount(Tenant tenant) {
-        // Flush pending JPA inserts so the raw JDBC count (same test transaction) can see them
-        entityManager.flush();
-        return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM payment_investigations WHERE tenant = ?",
-                Integer.class,
-                tenant.name()
-        );
+        return JdbcTestUtils.countRowsInTableWhere(
+                jdbcTemplate, "payment_investigations", "tenant = '" + tenant.name() + "'");
+    }
+
+    @Test
+    void shouldAllowTenantBToInvestigateItsOwnAccount() throws Exception {
+        investigate(TENANT_B_TOKEN, "ACC-002", "PAY-APPLIED-TOKEN-002")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNumber").value("ACC-002"))
+                .andExpect(jsonPath("$.outcome").value("APPLIED"))
+                .andExpect(jsonPath("$.paymentToken").value("MOCK-TOKEN-002"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, investigationCount(Tenant.TENANT_B));
+        org.junit.jupiter.api.Assertions.assertEquals(0, investigationCount(Tenant.TENANT_A));
+    }
+
+    @Test
+    void shouldNotAllowTenantBToInvestigateTenantAAccount() throws Exception {
+        investigate(TENANT_B_TOKEN, "ACC-001", "PAY-APPLIED-TOKEN-001")
+                .andExpect(status().isNotFound());
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, investigationCount(Tenant.TENANT_B));
     }
 
     @Test
