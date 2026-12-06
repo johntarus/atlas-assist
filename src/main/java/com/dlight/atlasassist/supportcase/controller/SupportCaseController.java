@@ -16,6 +16,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -164,16 +166,14 @@ public class SupportCaseController {
     public ResponseEntity<Page<SupportCaseSummaryResponse>> getAll(
             @AuthenticationPrincipal TenantPrincipal principal,
             @Parameter(description = "Zero-based page index")
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "0")
+            @Min(value = 0, message = "page must be 0 or greater")
+            int page,
             @Parameter(description = "Page size, 1 to 100")
-            @RequestParam(defaultValue = "10") int size) {
-
-        // Protect the API from invalid or excessively large page sizes.
-        if (page < 0 || size < 1 || size > 100) {
-            throw new IllegalArgumentException(
-                    "Page must be non-negative and size must be between 1 and 100"
-            );
-        }
+            @RequestParam(defaultValue = "10")
+            @Min(value = 1, message = "size must be between 1 and 100")
+            @Max(value = 100, message = "size must be between 1 and 100")
+            int size) {
 
         Pageable pageable = PageRequest.of(
                 page,
