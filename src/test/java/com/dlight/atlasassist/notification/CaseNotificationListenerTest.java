@@ -11,11 +11,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CaseNotificationListenerTest {
@@ -92,5 +90,16 @@ class CaseNotificationListenerTest {
         // Assert
         verify(notificationService)
                 .sendCaseCreatedNotification(event);
+    }
+
+    @Test
+    void notificationFailureDoesNotPropagate() {
+        NotificationService failing = mock(NotificationService.class);
+        doThrow(new RuntimeException("down")).when(failing).sendCaseCreatedNotification(any());
+        var listener = new CaseNotificationListener(failing);
+
+        assertThatCode(() -> listener.handleCaseCreatedEvent(
+                new CaseCreatedEvent(UUID.randomUUID(), Tenant.TENANT_A, "ACC-A-001", "PAY-X")))
+                .doesNotThrowAnyException();
     }
 }

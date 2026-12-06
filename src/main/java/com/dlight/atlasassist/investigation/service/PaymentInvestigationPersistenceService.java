@@ -1,3 +1,4 @@
+
 package com.dlight.atlasassist.investigation.service;
 
 import com.dlight.atlasassist.account.entity.Account;
@@ -34,7 +35,9 @@ public class PaymentInvestigationPersistenceService {
     ) {
         Account account = accountRepository
                 .findByTenantAndAccountNumber(tenant, accountNumber)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Account not found")
+                );
 
         PaymentInvestigation investigation = new PaymentInvestigation(
                 tenant,
