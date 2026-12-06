@@ -2,16 +2,20 @@ package com.dlight.atlasassist.account.repository;
 
 import com.dlight.atlasassist.account.entity.Account;
 import com.dlight.atlasassist.common.Tenant;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.Repository;
 
 import java.util.Optional;
 import java.util.UUID;
 
-public interface AccountRepository extends JpaRepository<Account, UUID> {
-    // Read operation (Tenant-scoped)
-    Optional<Account> findByTenantAndAccountNumber(Tenant tenant, String accountNumber);
+public interface AccountRepository extends Repository<Account, UUID> {
 
-    // (We don't need deleteAll() because @Transactional handles test rollbacks).
+    // --- EXPLICITLY DECLARED SAVE METHODS ---
+    Account save(Account account);
     Account saveAndFlush(Account account);
+
+    // --- EXPLICITLY DECLARED TEST/CLEANUP METHODS ---
+    void deleteAll();
+
+    // --- QUERY METHODS ---
+    Optional<Account> findByTenantAndAccountNumber(Tenant tenant, String accountNumber);
 }

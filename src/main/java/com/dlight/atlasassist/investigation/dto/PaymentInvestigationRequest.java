@@ -11,7 +11,7 @@ public record PaymentInvestigationRequest(
         String accountNumber,
 
         @NotBlank(message = "Payment reference is required")
-        @Size(max = 150)
+        @Size(max = 100)
         String paymentReference
 
 ) {}
