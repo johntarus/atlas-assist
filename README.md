@@ -702,11 +702,21 @@ Every endpoint documents its success and error responses (400, 401, 404, 409, 50
 
 ## 16. Use of AI Tools
 
-AI assistants were used during development as a productivity aid. All code was reviewed, tested and understood before being committed, and I can explain any part of it.
+As the brief permits, I used AI tools to speed up development. I set the design, directed the implementation, and reviewed every generated change before committing it: if I couldn't explain a change, it didn't go in.
 
-- **What AI was used for:** generating boilerplate (DTOs, Swagger annotations, test scaffolding), suggesting test cases for edge conditions such as concurrent duplicate requests and cross-tenant access, reviewing the code against the assignment requirements, and drafting parts of this README.
-- **What I decided and verified myself:** the tenant-isolation design (tenant taken only from the bearer token, composite `(tenant, id)` foreign keys, 404 rather than 403), the idempotency approach (payload hash plus a row lock and unique constraints), the eligibility rules, and the decision to never treat a provider outage as a missing payment.
-- **How output was checked:** every change was compiled and run against the integration test suite (Testcontainers + PostgreSQL), and endpoint behaviour was checked manually through Swagger UI.
+- **Claude Code (implementation):** boilerplate and scaffolding (JPA entities, DTO records, repositories, Swagger annotations, test scaffolding), implementing features to my specifications, and checking the finished service against the brief, which surfaced gaps I then fixed (case types, consistent error responses, concurrency tests).
+- **ChatGPT (review):** code review and architectural challenge to find edge cases.
+
+**How I verified AI output**
+- **Tests as the gate:** every change ran against the full suite (unit tests, plus integration tests on real PostgreSQL via Testcontainers) before commit.
+- **Reproduce before fixing:** when review flagged that the mock provider could return another account's payment token, I first wrote a failing test (`shouldNotRevealPaymentBelongingToAnotherAccount`), then fixed the code.
+- **Manual checks:** endpoints exercised through Swagger UI.
+- **Rejected suggestions:** for example, I reverted an AI-suggested change that made investigations idempotent, because it would have cached "pending" and "provider unavailable" results and broken the brief's wait-and-retry rules.
+
+**Design decisions that are mine**
+- Tenant isolation: tenant only from the bearer token, composite `(tenant, id)` foreign keys, 404 rather than 403 for other tenants' data.
+- Idempotency: payload hash, row lock on the investigation, a second lookup after the lock, and unique constraints.
+- The eligibility rules, and that a provider outage is never reported as a missing payment.
 
 ## 17. Bonus: AI Voice Payment Investigation
 
