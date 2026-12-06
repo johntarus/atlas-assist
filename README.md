@@ -536,7 +536,7 @@ The mock notification implementation can simulate a notification failure when th
 
 This implementation demonstrates failure isolation without requiring an external SMTP server or paid notification provider.
 
-**Design consideration:** The current implementation does not guarantee notification delivery if the application crashes after the database transaction commits but before notification processing completes. A transactional outbox can be introduced in a future iteration if durable delivery and retries are required.
+**Design consideration:** Notifications are sent synchronously, right after the case transaction commits. A notification failure is caught and logged, so it can never roll back or block case creation. Two limits remain: a slow notification provider would delay the `201` response, and a crash between commit and sending would lose the notification. The production fix is a transactional outbox: the notification is saved in an outbox table in the same transaction as the case, and a scheduled worker sends it and retries on failure. That needs no message broker, only the existing PostgreSQL database. I chose not to send notifications asynchronously on a background thread pool, because that only hides the latency: notifications waiting in memory would still be lost on a restart.
 
 ## 11. Database Design
 
@@ -678,7 +678,7 @@ Send your own `X-Request-Id` (letters, digits and hyphens, up to 64 characters) 
 
 6. **Tenant isolation:** Tenant identity is derived from authentication rather than supplied by the client. Repository queries and database constraints enforce tenant ownership.
 
-7. **Notification reliability:** Notifications run after transaction commit. A transactional outbox is a possible future enhancement for guaranteed delivery.
+7. **Notification reliability:** Notifications are sent synchronously after the transaction commits, so a failure never rolls back a case, but a slow provider delays the response and a crash after commit loses the notification. A transactional outbox (an outbox table in PostgreSQL plus a retrying worker, no message broker) is the next step for guaranteed delivery; an async thread pool was rejected because it hides latency without making delivery durable.
 
 8. **Deployment architecture:** The application is implemented as a modular monolith deployed as one Spring Boot service to keep the solution straightforward and maintainable.
 
