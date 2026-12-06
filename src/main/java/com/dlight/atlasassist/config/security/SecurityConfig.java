@@ -44,7 +44,7 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll()
                         .requestMatchers("/api/**").hasRole("AGENT")
-                        .anyRequest().permitAll()
+                        .anyRequest().denyAll()
                 )
 
                 .exceptionHandling(exceptions -> exceptions

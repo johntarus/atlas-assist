@@ -4,6 +4,8 @@ import com.dlight.atlasassist.common.Tenant;
 import jakarta.persistence.*;
 import lombok.Getter;
 
+import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -31,7 +33,7 @@ public class Account {
     @Column(nullable = false, length = 50)
     private Tenant tenant;
 
-    @Column(name = "account_number", nullable = false, length = 100)
+    @Column(name = "account_number", nullable = false, length = 100, updatable = false)
     private String accountNumber;
 
     @Column(name = "customer_name", nullable = false, length = 150)
@@ -43,11 +45,37 @@ public class Account {
     protected Account() {
     }
 
-    public Account(Tenant tenant, String accountNumber, String customerName, String currency) {
-        this.tenant = tenant;
-        this.accountNumber = accountNumber;
-        this.customerName = customerName;
-        this.currency = currency;
+    public Account(
+            Tenant tenant,
+            String accountNumber,
+            String customerName,
+            String currency
+    ) {
+        this.tenant = Objects.requireNonNull(tenant);
+        this.accountNumber = requireText(accountNumber, "Account number");
+        this.customerName = requireText(customerName, "Customer name");
+        this.currency = validateCurrency(currency);
+    }
 
+    private String requireText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(
+                    fieldName + " is required"
+            );
+        }
+
+        return value.trim();
+    }
+
+    private String validateCurrency(String currency) {
+        String value = requireText(currency, "Currency").toUpperCase(Locale.ROOT);
+
+        if (!value.matches("[A-Z]{3}")) {
+            throw new IllegalArgumentException(
+                    "Currency must be a three-letter code"
+            );
+        }
+
+        return value;
     }
 }
