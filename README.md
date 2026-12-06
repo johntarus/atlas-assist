@@ -654,6 +654,16 @@ Every error, including 401 and 403, returns the same JSON body:
 
 `validationErrors` is present only on validation failures. Errors are handled centrally in `GlobalExceptionHandler`, which extends Spring's `ResponseEntityExceptionHandler` so every Spring MVC exception gets its proper status rather than a 500.
 
+### Request IDs
+
+Every response carries an `X-Request-Id` header, including 401 and 403 responses, and every log line written while handling the request includes the same ID:
+
+```text
+WARN [f864e6b1-6dce-49b4-9527-52d52ccb33b1] ... PaymentInvestigationServiceImpl : Payment provider is unavailable
+```
+
+Send your own `X-Request-Id` (letters, digits and hyphens, up to 64 characters) to trace a request end to end. Any other value is replaced with a generated UUID, so callers cannot inject text into the logs.
+
 ## 14. Assumptions and Design Trade-offs
 
 1. **Predefined tenants:** The application uses two predefined tenants and configured bearer tokens because dynamic tenant registration and agent management are outside the scope of the assessment.

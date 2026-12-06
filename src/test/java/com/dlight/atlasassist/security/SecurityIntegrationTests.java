@@ -2,6 +2,7 @@
 package com.dlight.atlasassist.security;
 
 import com.dlight.atlasassist.AbstractIntegrationTest;
+import com.dlight.atlasassist.config.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +27,15 @@ class SecurityIntegrationTests extends AbstractIntegrationTest {
                         HttpHeaders.WWW_AUTHENTICATE,
                         "Bearer"
                 ));
+    }
+
+    @Test
+    void shouldReturnRequestIdEvenWhenRequestIsRejected() throws Exception {
+        // The request-ID filter runs before security, so 401s are traceable too.
+        mockMvc.perform(get("/api/accounts/ACC-001")
+                        .header(RequestIdFilter.HEADER, "trace-me-001"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(RequestIdFilter.HEADER, "trace-me-001"));
     }
 
     @Test
