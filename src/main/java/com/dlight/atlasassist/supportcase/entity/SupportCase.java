@@ -34,19 +34,19 @@ public class SupportCase {
     private UUID id;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "tenant", nullable = false, length = 50)
+    @Column(name = "tenant", nullable = false, length = 50, updatable = false)
     private Tenant tenant;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     // Tenant-scoped FK (tenant, investigation_id) is enforced by fk_case_investigation in the DB;
     // the constructor guarantees tenant == investigation.tenant.
-    @JoinColumn(name = "investigation_id", nullable = false)
+    @JoinColumn(name = "investigation_id", nullable = false, updatable = false)
     private PaymentInvestigation investigation;
 
-    @Column(name = "idempotency_key", nullable = false, length = 150)
+    @Column(name = "idempotency_key", nullable = false, length = 150, updatable = false)
     private String idempotencyKey;
 
-    @Column(name = "payload_hash", nullable = false, length = 64)
+    @Column(name = "payload_hash", nullable = false, length = 64, updatable = false)
     private String payloadHash;
 
     @Enumerated(EnumType.STRING)
@@ -55,9 +55,6 @@ public class SupportCase {
 
     @Column(columnDefinition = "TEXT")
     private String description;
-
-    @Version
-    private Integer version;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -96,31 +93,5 @@ public class SupportCase {
     @PreUpdate
     protected void preUpdate() {
         this.updatedAt = Instant.now();
-    }
-
-    public void transitionTo(SupportCaseStatus newStatus) {
-
-        boolean allowed = switch (this.status) {
-            case OPEN ->
-                    newStatus == SupportCaseStatus.IN_PROGRESS;
-
-            case IN_PROGRESS ->
-                    newStatus == SupportCaseStatus.RESOLVED
-                            || newStatus == SupportCaseStatus.CLOSED;
-
-            case RESOLVED ->
-                    newStatus == SupportCaseStatus.CLOSED;
-
-            case CLOSED -> false;
-        };
-
-        if (!allowed) {
-            throw new IllegalStateException(
-                    "Invalid support case transition: "
-                            + status + " -> " + newStatus
-            );
-        }
-
-        this.status = newStatus;
     }
 }

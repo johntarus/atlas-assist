@@ -9,13 +9,12 @@ import com.dlight.atlasassist.investigation.entity.PaymentInvestigation;
 import com.dlight.atlasassist.investigation.enums.PaymentOutcome;
 import com.dlight.atlasassist.investigation.repository.PaymentInvestigationRepository;
 import com.dlight.atlasassist.notification.NotificationService;
-import com.dlight.atlasassist.supportcase.dto.CreateSupportCaseRequest;
+import com.dlight.atlasassist.supportcase.repository.SupportCaseRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -49,7 +48,7 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
     private PaymentInvestigationRepository investigationRepository;
 
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private SupportCaseRepository supportCaseRepository;
 
     private UUID tenantAEligibleInvestigationId;
     private UUID tenantAIneligibleInvestigationId;
@@ -57,10 +56,10 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // Use JdbcTemplate to clean up to avoid exposing deleteAll() in production repos
-        jdbcTemplate.execute("DELETE FROM support_cases");
-        jdbcTemplate.execute("DELETE FROM payment_investigations");
-        jdbcTemplate.execute("DELETE FROM accounts");
+        // Use repository methods explicitly declared for tests
+        supportCaseRepository.deleteAll();
+        investigationRepository.deleteAll();
+        accountRepository.deleteAll();
 
         Account tenantAAccount = accountRepository.save(
                 new Account(Tenant.TENANT_A, "ACC-A-001", "Customer A", "KES")
@@ -88,7 +87,7 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
     }
 
     private int supportCaseCount() {
-        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM support_cases", Integer.class);
+        return (int) supportCaseRepository.count();
     }
 
     @Test
@@ -387,5 +386,40 @@ class SupportCaseIntegrationTests extends AbstractIntegrationTest {
 
         verify(notificationService).sendCaseCreatedNotification(any(CaseCreatedEvent.class));
         assertThat(supportCaseCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotAllowTenantToCreateCaseFromAnotherTenantsInvestigation() throws Exception {
+        String request = """
+            {"investigationId": "%s", "idempotencyKey": "cross-tenant-001", "description": "Attempt"}
+            """.formatted(tenantAEligibleInvestigationId);
+
+        mockMvc.perform(post("/api/support-cases")
+                        .header("Authorization", "Bearer tenant-b-demo-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNotFound());
+
+        assertThat(supportCaseCount()).isZero();
+    }
+
+    @Test
+    void shouldOnlyListSupportCasesOfAuthenticatedTenant() throws Exception {
+        createCase(tenantAEligibleInvestigationId, "list-a-001", "Tenant A case");
+
+        String requestB = """
+            {"investigationId": "%s", "idempotencyKey": "list-b-001", "description": "Tenant B case"}
+            """.formatted(tenantBEligibleInvestigationId);
+        mockMvc.perform(post("/api/support-cases")
+                        .header("Authorization", "Bearer tenant-b-demo-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestB))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/support-cases")
+                        .header("Authorization", "Bearer tenant-a-demo-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].description").value("Tenant A case"));
     }
 }

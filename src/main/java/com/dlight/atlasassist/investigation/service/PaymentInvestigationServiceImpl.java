@@ -47,23 +47,24 @@ public class PaymentInvestigationServiceImpl implements PaymentInvestigationServ
         String accountNumber = request.accountNumber().trim().toUpperCase(Locale.ROOT);
         String paymentReference = request.paymentReference().trim();
 
+        // 1. Fetch the account (proves tenant ownership and loads the entity for response)
         Account account = accountRepository
                 .findByTenantAndAccountNumber(tenant, accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
 
         PaymentProviderResult providerResult;
         try {
-            // Scope to account number
+            // 2. Call provider scoped to the account
             providerResult = paymentProviderClient.investigate(account.getAccountNumber(), paymentReference);
         } catch (RuntimeException ex) {
             log.warn("Payment provider call failed; treating as unavailable", ex);
-            // Use your actual static factory or constructor for unavailable
             providerResult = new PaymentProviderResult(PaymentOutcome.PROVIDER_UNAVAILABLE, null);
         }
 
         boolean tokenAvailable = providerResult.paymentToken() != null && !providerResult.paymentToken().isBlank();
         boolean supportCaseEligible = eligibilityPolicy.isEligible(providerResult.outcome(), tokenAvailable);
 
+        // 3. Save the new investigation in a separate short transaction
         PaymentInvestigation saved = persistenceService.save(
                 tenant,
                 accountNumber,
@@ -72,18 +73,23 @@ public class PaymentInvestigationServiceImpl implements PaymentInvestigationServ
                 supportCaseEligible
         );
 
-        // Only return token if APPLIED
+        // 4. Only return the token if APPLIED and a token is actually available
         String token = providerResult.outcome() == PaymentOutcome.APPLIED && tokenAvailable
                 ? providerResult.paymentToken()
                 : null;
 
-        return mapToResponse(saved, token);
+        // 5. Pass the already-loaded 'account' object to avoid LazyInitializationException
+        return mapToResponse(saved, account.getAccountNumber(), token);
     }
 
-    private PaymentInvestigationResponse mapToResponse(PaymentInvestigation investigation, String token) {
+    private PaymentInvestigationResponse mapToResponse(
+            PaymentInvestigation investigation,
+            String accountNumber,
+            String token
+    ) {
         return new PaymentInvestigationResponse(
                 investigation.getId(),
-                investigation.getAccount().getAccountNumber(),
+                accountNumber,
                 investigation.getPaymentReference(),
                 investigation.getOutcome(),
                 token,
