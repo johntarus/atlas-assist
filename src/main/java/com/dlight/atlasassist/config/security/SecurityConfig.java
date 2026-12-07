@@ -46,7 +46,13 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
+                                // Health and its liveness/readiness probes are public so
+                                // orchestrators can call them; info shows only the app name.
+                                // Other actuator paths are not exposed and are denied.
                                 "/actuator/health",
+                                "/actuator/health/**",
+                                "/health",
+                                "/actuator/info",
                                 "/error"
                         ).permitAll()
                         .requestMatchers("/api/**").hasRole("AGENT")

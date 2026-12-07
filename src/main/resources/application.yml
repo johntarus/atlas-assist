@@ -40,6 +40,35 @@ spring:
         # compose.yaml, never the app container, which would also bind port 8080.
         arguments: postgres
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only these actuator endpoints exist over HTTP; everything else stays off.
+        include: health,info
+  info:
+    env:
+      enabled: true
+  endpoint:
+    health:
+      # Adds /actuator/health/liveness and /actuator/health/readiness for container probes.
+      probes:
+        enabled: true
+      # Public health responses report status only, never database or disk details.
+      show-details: never
+      group:
+        # Serves the overall health check at /health too, outside /actuator.
+        root:
+          include: "*"
+          show-details: never
+          additional-path: "server:/health"
+
+# Public, non-sensitive details served at /actuator/info.
+info:
+  app:
+    name: atlas-assist
+    description: Multi-tenant payment investigation and support case API
+
 server:
   port: 8080
 

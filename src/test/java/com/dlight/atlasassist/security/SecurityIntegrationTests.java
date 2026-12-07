@@ -81,6 +81,41 @@ class SecurityIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void shouldAllowHealthAndProbesWithoutAuthentication() throws Exception {
+
+        for (String path : new String[] {
+                "/actuator/health",
+                "/actuator/health/liveness",
+                "/actuator/health/readiness",
+                "/health"
+        }) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"))
+                    .andExpect(jsonPath("$.components").doesNotExist());
+        }
+    }
+
+    @Test
+    void shouldAllowInfoWithoutAuthentication() throws Exception {
+
+        mockMvc.perform(get("/actuator/info"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.app.name").value("atlas-assist"));
+    }
+
+    @Test
+    void shouldDenyOtherActuatorEndpointsEvenWithValidToken() throws Exception {
+
+        mockMvc.perform(get("/actuator/env")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + VALID_TOKEN
+                        ))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void shouldReturn400WhenAccountNumberFormatIsInvalid() throws Exception {
 
         mockMvc.perform(get("/api/accounts/INVALID@123")
